@@ -1,7 +1,7 @@
-use std::env;
 use anthropic_sdk::Anthropic;
-use coding_agent::{get_user_message, Agent};
+use coding_agent::Agent;
 use dotenvy::dotenv;
+use std::env;
 
 #[tokio::main]
 async fn main() {
@@ -10,12 +10,7 @@ async fn main() {
 
     if let Ok(client) = Anthropic::new(anthropic_api_key) {
         let agent = Agent::new(client);
-        if let Ok((s, b)) = get_user_message() {
-            let answer = agent.run(s).await;
-            // if let Ok(answer) = answer {
-            //     println!("{answer}");
-            // }
-        };
+        agent.run().await;
     };
-    println!("Hello, world!");
+    println!("Never actually get here");
 }

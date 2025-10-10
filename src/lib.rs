@@ -1,6 +1,5 @@
 use anthropic_sdk::{
-    Anthropic, AnthropicError, ContentBlock, ContentBlockParam, Message, MessageContent,
-    MessageCreateBuilder, MessageParam, Role, client,
+    Anthropic, ContentBlock, MessageContent, MessageCreateBuilder, MessageParam, Role,
 };
 use std::io::{self, Error, Write};
 
@@ -13,15 +12,15 @@ impl Agent {
         Agent { client }
     }
 
-    pub async fn run(&self, message: String) {
+    pub async fn run(&self) {
         let mut conversation: Vec<MessageParam> = Vec::new();
         println!("Chat with Claude (use ctrl-c to exit)");
 
         loop {
             print!("\x1b[94mYou\x1b[0m: ");
             io::stdout().flush().unwrap_or(());
-            
-            if let Ok((user_input, b)) = get_user_message() {
+
+            if let Ok(user_input) = get_user_message() {
                 let user_msg = MessageParam {
                     role: Role::User,
                     content: MessageContent::Text(user_input.trim().to_string()),
@@ -50,7 +49,7 @@ impl Agent {
 
                     println!("\x1b[92mClaude\x1b[0m: {}", assistant_text);
                     io::stdout().flush().unwrap_or(());
-                    
+
                     let assistant_msg = MessageParam {
                         role: Role::Assistant,
                         content: MessageContent::Text(assistant_text),
@@ -64,11 +63,11 @@ impl Agent {
     }
 }
 
-pub fn get_user_message() -> Result<(String, bool), Error> {
+pub fn get_user_message() -> Result<String, Error> {
     let mut buffer = String::new();
     let user_input = io::stdin().read_line(&mut buffer);
     match user_input {
-        Ok(_) => Ok((buffer.clone(), buffer.is_empty())),
+        Ok(_) => Ok(buffer.clone()),
         Err(e) => Err(e),
     }
 }

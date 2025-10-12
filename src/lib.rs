@@ -20,44 +20,45 @@ impl Agent {
             print!("\x1b[94mYou\x1b[0m: ");
             io::stdout().flush().unwrap_or(());
 
-            if let Ok(user_input) = get_user_message() {
-                let user_msg = MessageParam {
-                    role: Role::User,
-                    content: MessageContent::Text(user_input.trim().to_string()),
+            let Ok(user_input) = get_user_message() else {
+                eprintln!("Oops, something went wrong!");
+                return ();
+            };
+            
+            let user_msg = MessageParam {
+                role: Role::User,
+                content: MessageContent::Text(user_input.trim().to_string()),
+            };
+            conversation.push(user_msg.clone());
+
+            let mut builder = MessageCreateBuilder::new("claude-3-5-sonnet-latest", 1024);
+
+            for message in &conversation {
+                builder = builder.message(message.role.clone(), message.content.clone());
+            }
+
+            if let Ok(turn) = self.client.messages().create(builder.build()).await {
+                let assistant_text = turn
+                    .content
+                    .iter()
+                    .filter_map(|block| {
+                        if let ContentBlock::Text { text } = block {
+                            Some(text.as_str())
+                        } else {
+                            None
+                        }
+                    })
+                    .collect::<Vec<_>>()
+                    .join("");
+
+                println!("\x1b[92mClaude\x1b[0m: {}", assistant_text);
+                io::stdout().flush().unwrap_or(());
+
+                let assistant_msg = MessageParam {
+                    role: Role::Assistant,
+                    content: MessageContent::Text(assistant_text),
                 };
-                conversation.push(user_msg.clone());
-
-                let mut builder = MessageCreateBuilder::new("claude-3-5-sonnet-latest", 1024);
-
-                for message in &conversation {
-                    builder = builder.message(message.role.clone(), message.content.clone());
-                }
-
-                if let Ok(turn) = self.client.messages().create(builder.build()).await {
-                    let assistant_text = turn
-                        .content
-                        .iter()
-                        .filter_map(|block| {
-                            if let ContentBlock::Text { text } = block {
-                                Some(text.as_str())
-                            } else {
-                                None
-                            }
-                        })
-                        .collect::<Vec<_>>()
-                        .join("");
-
-                    println!("\x1b[92mClaude\x1b[0m: {}", assistant_text);
-                    io::stdout().flush().unwrap_or(());
-
-                    let assistant_msg = MessageParam {
-                        role: Role::Assistant,
-                        content: MessageContent::Text(assistant_text),
-                    };
-                    conversation.push(assistant_msg.clone());
-                }
-            } else {
-                eprintln!("Oops, something went wrong!")
+                conversation.push(assistant_msg.clone());
             }
         }
     }

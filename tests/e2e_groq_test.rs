@@ -1,4 +1,4 @@
-use coding_agent::tools::read_file_tool;
+use coding_agent::tools::{AgentTool, ReadFileTool};
 use dotenvy::dotenv;
 use genai::Client;
 use genai::chat::{ChatMessage, ChatOptions, ChatRequest, ToolResponse};
@@ -15,7 +15,8 @@ async fn test_groq_with_file_read() {
 
     let client = Client::default();
 
-    let tools = vec![read_file_tool()];
+    let agent_tools: Vec<Box<dyn AgentTool>> = vec![Box::new(ReadFileTool)];
+    let tools: Vec<_> = agent_tools.iter().map(|t| t.definition()).collect();
 
     let chat_req = ChatRequest::new(vec![ChatMessage::user(
         "Please read the file at path 'test_data.txt' using the read_file tool",

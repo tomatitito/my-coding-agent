@@ -1,21 +1,23 @@
 use genai::Client;
 use genai::chat::{ChatMessage, ChatRequest, Tool, ToolResponse};
 use serde_json::Value;
-use std::{
-    fs,
-    io::{self, Error, Write},
-};
+use std::io::{self, Error, Write};
 
 pub mod tools;
+use tools::AgentTool;
 
 pub struct Agent {
     client: Client,
-    tools: Vec<Tool>,
+    tools: Vec<Box<dyn AgentTool>>,
 }
 
 impl Agent {
-    pub fn new(client: Client, tools: Vec<Tool>) -> Self {
+    pub fn new(client: Client, tools: Vec<Box<dyn AgentTool>>) -> Self {
         Agent { client, tools }
+    }
+
+    fn tool_definitions(&self) -> Vec<Tool> {
+        self.tools.iter().map(|t| t.definition()).collect()
     }
 
     pub async fn run(&self) {
@@ -31,7 +33,7 @@ impl Agent {
             };
 
             let mut chat_req = ChatRequest::new(vec![ChatMessage::user(user_input.trim())])
-                .with_tools(self.tools.clone());
+                .with_tools(self.tool_definitions());
 
             loop {
                 match self
@@ -40,7 +42,6 @@ impl Agent {
                     .await
                 {
                     Ok(chat_res) => {
-                        // Display text content if present
                         if let Some(content) = chat_res.first_text() {
                             if !content.is_empty() {
                                 println!("\x1b[92mAgent\x1b[0m: {}", content);
@@ -61,7 +62,6 @@ impl Agent {
                                     .push(ToolResponse::new(tool_call.call_id.clone(), result));
                             }
 
-                            // Add tool calls and all responses to the conversation
                             chat_req = chat_req.append_message(tool_calls);
                             for tool_response in tool_responses {
                                 chat_req = chat_req.append_message(tool_response);
@@ -81,19 +81,11 @@ impl Agent {
     }
 
     fn execute_tool(&self, tool_name: &str, input: &Value) -> String {
-        match tool_name {
-            "read_file" => {
-                if let Some(path) = input.get("path").and_then(|p| p.as_str()) {
-                    match fs::read_to_string(path) {
-                        Ok(contents) => contents,
-                        Err(e) => format!("Error reading file: {}", e),
-                    }
-                } else {
-                    "Error: 'path' parameter is required".to_string()
-                }
-            }
-            _ => format!("Unknown tool: {}", tool_name),
-        }
+        self.tools
+            .iter()
+            .find(|tool| tool.definition().name == tool_name)
+            .map(|tool| tool.execute(input))
+            .unwrap_or_else(|| format!("Unknown tool: {}", tool_name))
     }
 }
 

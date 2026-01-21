@@ -4,7 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
-genai = "0.1.17"
+genai = "0.5.1"
 tokio = { version = "1.47.1", features = ["full"] }
 dotenvy = "0.15.7"
 serde = "1.0.228"

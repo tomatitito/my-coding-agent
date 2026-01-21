@@ -1,0 +1,3 @@
+Hello from the test file!
+This is a simple test file that the agent should be able to read.
+It contains multiple lines of text.

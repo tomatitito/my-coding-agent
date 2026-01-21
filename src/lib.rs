@@ -6,6 +6,8 @@ use std::{
     io::{self, Error, Write},
 };
 
+pub mod tools;
+
 pub struct Agent {
     client: Client,
     tools: Vec<Tool>,
@@ -32,53 +34,45 @@ impl Agent {
                 .with_tools(self.tools.clone());
 
             loop {
-                eprintln!("[DEBUG] Sending request to Groq...");
-
                 match self
                     .client
                     .exec_chat("llama-3.3-70b-versatile", chat_req.clone(), None)
                     .await
                 {
                     Ok(chat_res) => {
-                        eprintln!("[DEBUG] Got response from Groq");
-
                         // Display text content if present
-                        if let Some(content) = chat_res.content_text_as_str() {
+                        if let Some(content) = chat_res.first_text() {
                             if !content.is_empty() {
-                                println!("\x1b[92mGroq\x1b[0m: {}", content);
+                                println!("\x1b[92mAgent\x1b[0m: {}", content);
                                 io::stdout().flush().unwrap_or(());
                             }
                         }
 
                         let tool_calls = chat_res.into_tool_calls();
 
-                        if let Some(tool_calls) = tool_calls {
-                            if !tool_calls.is_empty() {
-                                let mut tool_responses = Vec::new();
+                        if !tool_calls.is_empty() {
+                            let mut tool_responses = Vec::new();
 
-                                for tool_call in &tool_calls {
-                                    println!("\x1b[93m[Using tool: {}]\x1b[0m", tool_call.fn_name);
+                            for tool_call in &tool_calls {
+                                let result =
+                                    self.execute_tool(&tool_call.fn_name, &tool_call.fn_arguments);
 
-                                    let result = self
-                                        .execute_tool(&tool_call.fn_name, &tool_call.fn_arguments);
-
-                                    tool_responses
-                                        .push(ToolResponse::new(tool_call.call_id.clone(), result));
-                                }
-
-                                // Add tool calls and all responses to the conversation
-                                chat_req = chat_req.append_message(tool_calls);
-                                for tool_response in tool_responses {
-                                    chat_req = chat_req.append_message(tool_response);
-                                }
-
-                                continue;
+                                tool_responses
+                                    .push(ToolResponse::new(tool_call.call_id.clone(), result));
                             }
+
+                            // Add tool calls and all responses to the conversation
+                            chat_req = chat_req.append_message(tool_calls);
+                            for tool_response in tool_responses {
+                                chat_req = chat_req.append_message(tool_response);
+                            }
+
+                            continue;
                         }
                         break;
                     }
                     Err(e) => {
-                        eprintln!("[ERROR] API call failed: {:?}", e);
+                        eprintln!("Error: {:?}", e);
                         break;
                     }
                 }

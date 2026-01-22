@@ -20,6 +20,48 @@ impl Agent {
         self.tools.iter().map(|t| t.definition()).collect()
     }
 
+    /// Process a single message and return the final response.
+    /// This method handles the full conversation loop including tool calls.
+    pub async fn process_message(
+        &self,
+        message: &str,
+    ) -> Result<String, Box<dyn std::error::Error>> {
+        let mut chat_req =
+            ChatRequest::new(vec![ChatMessage::user(message)]).with_tools(self.tool_definitions());
+
+        loop {
+            let chat_res = self
+                .client
+                .exec_chat("llama-3.3-70b-versatile", chat_req.clone(), None)
+                .await?;
+
+            let mut final_text = String::new();
+            if let Some(content) = chat_res.first_text() {
+                final_text = content.to_string();
+            }
+
+            let tool_calls = chat_res.into_tool_calls();
+
+            if !tool_calls.is_empty() {
+                let mut tool_responses = Vec::new();
+
+                for tool_call in &tool_calls {
+                    let result = self.execute_tool(&tool_call.fn_name, &tool_call.fn_arguments);
+                    tool_responses.push(ToolResponse::new(tool_call.call_id.clone(), result));
+                }
+
+                chat_req = chat_req.append_message(tool_calls);
+                for tool_response in tool_responses {
+                    chat_req = chat_req.append_message(tool_response);
+                }
+
+                continue;
+            }
+
+            return Ok(final_text);
+        }
+    }
+
     pub async fn run(&self) {
         println!("Chat with Groq (use ctrl-c to exit)");
 
